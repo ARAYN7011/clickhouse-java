@@ -162,6 +162,7 @@ jobs:
     permissions:
       contents: read
       checks: write
+      pull-requests: write
     needs: [compile, build-artifacts]
     strategy:
       matrix:
@@ -231,6 +232,7 @@ jobs:
     permissions:
       contents: read
       checks: write
+      pull-requests: write
     needs: [compile, build-artifacts]
     strategy:
       matrix:
@@ -299,6 +301,7 @@ jobs:
     permissions:
       contents: read
       checks: write
+      pull-requests: write
     needs: build-artifacts
     strategy:
       matrix:
@@ -368,6 +371,7 @@ jobs:
     permissions:
       contents: read
       checks: write
+      pull-requests: write
     needs: build-artifacts
     strategy:
       matrix:
