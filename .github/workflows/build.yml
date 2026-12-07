@@ -162,7 +162,6 @@ jobs:
     permissions:
       contents: read
       checks: write
-      pull-requests: write
     needs: [compile, build-artifacts]
     strategy:
       matrix:
@@ -232,7 +231,6 @@ jobs:
     permissions:
       contents: read
       checks: write
-      pull-requests: write
     needs: [compile, build-artifacts]
     strategy:
       matrix:
@@ -301,7 +299,6 @@ jobs:
     permissions:
       contents: read
       checks: write
-      pull-requests: write
     needs: build-artifacts
     strategy:
       matrix:
@@ -371,7 +368,6 @@ jobs:
     permissions:
       contents: read
       checks: write
-      pull-requests: write
     needs: build-artifacts
     strategy:
       matrix:
@@ -436,3 +432,31 @@ jobs:
         uses: ./.github/actions/publish-test-report
         with:
           check_name: "Test report: R2DBC ${{ matrix.r2dbc }} + CH ${{ matrix.clickhouse }}"
+
+  test-report-comment:
+    needs: [test-java-client, test-with-cluster, test-jdbc-driver, test-r2dbc-driver]
+    # Same-repo PRs only: fork and Dependabot PRs get a read-only token.
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    name: Test report comment
+    permissions:
+      pull-requests: write
+    steps:
+      - name: Download test reports
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: test-report *
+          path: test-reports
+      - name: Comment test report
+        uses: mikepenz/action-junit-report@a16be3a69023e9bd7e748ede768b3282ea7b30ce # v6.7.1
+        with:
+          report_paths: 'test-reports/**/TEST-*.xml'
+          # One row per test job, named after its artifact directory.
+          module_reports: '^test-reports/test-report ([^/]+)/'
+          check_name: Test report
+          skip_annotations: true
+          job_summary: false
+          detailed_summary: true
+          failed_summary_logs: true
+          comment: true
