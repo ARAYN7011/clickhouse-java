@@ -9,30 +9,9 @@ inputs:
 runs:
   using: composite
   steps:
-    - id: context
-      shell: bash
-      env:
-        CHECK_NAME: ${{ inputs.check_name }}
-        # Fork and Dependabot PRs get a read-only token that can't create check runs or comments.
-        READ_ONLY: ${{ github.event_name == 'pull_request' && (github.event.pull_request.head.repo.full_name != github.repository || github.actor == 'dependabot[bot]') }}
-        PR: ${{ github.event_name == 'pull_request' }}
-      run: |
-        echo "read_only=$READ_ONLY" >> "$GITHUB_OUTPUT"
-        if [[ "$PR" == "true" && "$READ_ONLY" == "false" ]]; then
-          # The artifact name becomes the row label in the PR comment; drop characters artifact names can't have.
-          echo "artifact=test-report $(printf '%s' "${CHECK_NAME#Test report: }" | tr -d '":<>|*?\\/')" >> "$GITHUB_OUTPUT"
-        fi
-    # For the PR comment that the test-report-comment job in build.yml posts.
-    - if: steps.context.outputs.artifact != ''
-      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-      with:
-        name: ${{ steps.context.outputs.artifact }}
-        path: '**/target/*-reports/TEST-*.xml'
-        retention-days: 1
     - uses: mikepenz/action-junit-report@a16be3a69023e9bd7e748ede768b3282ea7b30ce # v6.7.1
       with:
         report_paths: '**/target/*-reports/TEST-*.xml'
         annotate_notice: false
         require_tests: true
         check_name: ${{ inputs.check_name }}
-        annotate_only: ${{ steps.context.outputs.read_only }}

@@ -1,0 +1,16 @@
+name: Upload test report
+description: Upload surefire and failsafe reports for the test-report job in build.yml.
+
+inputs:
+  name:
+    description: Job label, unique per job. Used as the row and check run name in the test report.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      with:
+        name: "test-report ${{ inputs.name }}"
+        path: '**/target/*-reports/TEST-*.xml'
+        retention-days: 1

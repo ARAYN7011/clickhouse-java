@@ -159,9 +159,6 @@ jobs:
 
   test-java-client:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      checks: write
     needs: [compile, build-artifacts]
     strategy:
       matrix:
@@ -220,17 +217,14 @@ jobs:
           TEST_CLICKHOUSE_IMAGE_VERSION: ${{ matrix.clickhouse }}
         run: |
           mvn --also-make --batch-mode --no-transfer-progress --projects ${{ matrix.project }} -Dmaven.javadoc.skip=true verify
-      - name: Publish test report
+      - name: Upload test report
         if: ${{ !cancelled() }}
-        uses: ./.github/actions/publish-test-report
+        uses: ./.github/actions/upload-test-report
         with:
-          check_name: "Test report: ${{ matrix.project }} + CH ${{ matrix.clickhouse }}"
+          name: "${{ matrix.project }} + CH ${{ matrix.clickhouse }}"
 
   test-with-cluster:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      checks: write
     needs: [compile, build-artifacts]
     strategy:
       matrix:
@@ -288,17 +282,14 @@ jobs:
       - name: Test ${{ matrix.project }}
         run: |
           mvn --batch-mode --no-transfer-progress --projects ${{ matrix.project }} -Dmaven.javadoc.skip=true verify
-      - name: Publish test report
+      - name: Upload test report
         if: ${{ !cancelled() }}
-        uses: ./.github/actions/publish-test-report
+        uses: ./.github/actions/upload-test-report
         with:
-          check_name: "Test report: ${{ matrix.project }} + CH cluster ${{ matrix.clickhouse }}"
+          name: "${{ matrix.project }} + CH cluster ${{ matrix.clickhouse }}"
 
   test-jdbc-driver:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      checks: write
     needs: build-artifacts
     strategy:
       matrix:
@@ -357,17 +348,14 @@ jobs:
           TEST_CLICKHOUSE_IMAGE_VERSION: ${{ matrix.clickhouse }}
         run: |
           mvn --batch-mode --no-transfer-progress --projects clickhouse-jdbc,jdbc-v2 -Dprotocol=${{ matrix.protocol }} -Dmaven.javadoc.skip=true verify
-      - name: Publish test report
+      - name: Upload test report
         if: ${{ !cancelled() }}
-        uses: ./.github/actions/publish-test-report
+        uses: ./.github/actions/upload-test-report
         with:
-          check_name: "Test report: JDBC + CH ${{ matrix.clickhouse }} (${{ matrix.protocol }})"
+          name: "JDBC + CH ${{ matrix.clickhouse }} (${{ matrix.protocol }})"
 
   test-r2dbc-driver:
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      checks: write
     needs: build-artifacts
     strategy:
       matrix:
@@ -427,36 +415,45 @@ jobs:
         run: |
           mvn --batch-mode --no-transfer-progress --projects clickhouse-r2dbc \
             -D'r2dbc-spi.version=${{ matrix.r2dbc }}' -Dprotocol=${{ matrix.protocol }} -Dmaven.javadoc.skip=true verify
-      - name: Publish test report
+      - name: Upload test report
         if: ${{ !cancelled() }}
-        uses: ./.github/actions/publish-test-report
+        uses: ./.github/actions/upload-test-report
         with:
-          check_name: "Test report: R2DBC ${{ matrix.r2dbc }} + CH ${{ matrix.clickhouse }}"
+          name: "R2DBC ${{ matrix.r2dbc }} + CH ${{ matrix.clickhouse }}"
 
-  test-report-comment:
+  test-report:
     needs: [test-java-client, test-with-cluster, test-jdbc-driver, test-r2dbc-driver]
-    # Same-repo PRs only: fork and Dependabot PRs get a read-only token.
-    if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' }}
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    name: Test report comment
+    name: Test report
     permissions:
+      contents: read
+      checks: write
       pull-requests: write
+    env:
+      # Fork and Dependabot PRs get a read-only token: annotations only, no check runs or comment.
+      READ_ONLY_TOKEN: ${{ github.event_name == 'pull_request' && (github.event.pull_request.head.repo.full_name != github.repository || github.actor == 'dependabot[bot]') }}
     steps:
+      # The action looks up test sources to place annotations on files.
+      - name: Check out repository
+        uses: actions/checkout@v4
+      # Uploaded by the upload-test-report action.
       - name: Download test reports
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           pattern: test-report *
           path: test-reports
-      - name: Comment test report
+      - name: Publish test report
         uses: mikepenz/action-junit-report@a16be3a69023e9bd7e748ede768b3282ea7b30ce # v6.7.1
         with:
           report_paths: 'test-reports/**/TEST-*.xml'
-          # One row per test job, named after its artifact directory.
+          # One check run and summary row per test job, named after its artifact directory.
           module_reports: '^test-reports/test-report ([^/]+)/'
           check_name: Test report
-          skip_annotations: true
-          job_summary: false
+          annotate_notice: false
           detailed_summary: true
           failed_summary_logs: true
-          comment: true
+          verbose_summary: false
+          annotate_only: ${{ env.READ_ONLY_TOKEN }}
+          comment: ${{ github.event_name == 'pull_request' && env.READ_ONLY_TOKEN == 'false' }}
